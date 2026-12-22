@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>สื่อการสอน IoT สัปดาห์ที่ 11 — MQTT & M2M | วิทยาลัยเทคนิคกระบี่</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt, Sarabun, JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Prompt:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind Custom Theme Configuration -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        maroon: {
+                            DEFAULT: '#7B1E26',
+                            dark: '#5A1219',
+                            light: '#9A2B35',
+                            soft: '#FDF2F3'
+                        },
+                        gold: {
+                            DEFAULT: '#D4AF37',
+                            light: '#F3D574',
+                            dark: '#B08D22',
+                            soft: '#FEF9E7'
+                        },
+                        surface: '#F9F8F6'
+                    },
+                    fontFamily: {
+                        heading: ['Prompt', 'sans-serif'],
+                        sans: ['Sarabun', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        html { scroll-behavior: smooth; }
+        body { background-color: #F9F8F6; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #F9F8F6; }
+        ::-webkit-scrollbar-thumb { background: #7B1E26; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #5A1219; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Smooth Tab Transitions */
+        .tab-panel { display: none; animation: fadeSlide 0.3s ease-out; }
+        .tab-panel.active { display: block; }
+        @keyframes fadeSlide {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Cooling Fan Spin Animation */
+        @keyframes spinFast {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .fan-spinning {
+            animation: spinFast 0.65s linear infinite;
+            transform-origin: center;
+        }
+
+        /* LED Glow Effects */
+        .led-green-on {
+            background: radial-gradient(circle at 35% 35%, #BBF7D0, #22C55E 60%, #15803D 100%);
+            box-shadow: 0 0 18px rgba(34, 197, 94, 0.9), 0 0 36px rgba(34, 197, 94, 0.5);
+            border-color: #4ADE80;
+        }
+        .led-red-on {
+            background: radial-gradient(circle at 35% 35%, #FECACA, #EF4444 60%, #B91C1C 100%);
+            box-shadow: 0 0 18px rgba(239, 68, 68, 0.9), 0 0 36px rgba(239, 68, 68, 0.5);
+            border-color: #F87171;
+        }
+        .led-off {
+            background: radial-gradient(circle at 35% 35%, #9CA3AF, #4B5563 70%, #374151 100%);
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.5);
+            border-color: #6B7280;
+        }
+
+        /* Packet Pulse Animation */
+        @keyframes packetPulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.7); }
+            70% { transform: scale(1.03); box-shadow: 0 0 0 12px rgba(212, 175, 55, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(212, 175, 55, 0); }
+        }
+        .animate-packet-pulse {
+            animation: packetPulse 0.6s ease-out;
+        }
+
+        /* Custom Checkbox */
+        .custom-check input:checked + .check-box {
+            background-color: #7B1E26;
+            border-color: #7B1E26;
+        }
+        .custom-check input:checked + .check-box svg { display: block; }
+        .custom-check input:checked ~ .check-label {
+            text-decoration: line-through;
+            color: #6B7280;
+        }
+
+        input[type="range"] { accent-color: #7B1E26; }
+    </style>
+</head>
+<body class="font-sans text-gray-800 antialiased min-h-screen flex flex-col">
+
+    <!-- ==================== STICKY HEADER ==================== -->
+    <header class="sticky top-0 z-40 bg-gradient-to-r from-maroon-dark via-maroon to-maroon-dark text-white shadow-lg border-b-4 border-gold">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <!-- Title & Institution -->
+                <div class="flex items-start sm:items-center gap-3">
+                    <div class="w-12 h-12 rounded-xl bg-gold/20 border border-gold/60 flex items-center justify-center shrink-0 shadow-inner">
+                        <svg class="w-7 h-7 text-gold-light" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 mb-0.5">
+                            <span class="px-2.5 py-0.5 text-xs font-heading font-bold rounded-full bg-gold text-maroon-dark tracking-wide">สัปดาห์ที่ 11 • หน่วยที่ 4</span>
+                            <span class="text-xs text-gold-light/90 font-medium">สาขาวิชาเทคโนโลยีธุรกิจดิจิทัล • วิทยาลัยเทคนิคกระบี่</span>
+                        </div>
+                        <h1 class="font-heading text-base sm:text-lg md:text-xl font-bold tracking-tight text-white leading-snug">
+                            เทคโนโลยีอินเทอร์เน็ตเพื่อสรรพสิ่ง (IoT): <span class="text-gold-light font-semibold">MQTT และการควบคุมแบบ M2M</span>
+                        </h1>
+                    </div>
+                </div>
+
+                <!-- Header Checklist Progress Pill -->
+                <button onclick="switchTab('tab-checklist')" class="self-start md:self-center flex items-center gap-2.5 bg-black/25 hover:bg-black/35 transition px-4 py-2 rounded-full border border-gold/40 cursor-pointer">
+                    <span class="w-2.5 h-2.5 rounded-full bg-gold-light animate-pulse"></span>
+                    <span class="text-xs font-heading font-medium text-gold-soft">ส่งงาน:</span>
+                    <div class="w-20 bg-white/20 rounded-full h-2 overflow-hidden">
+                        <div id="header-progress-bar" class="bg-gradient-to-r from-gold to-gold-light h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                    <span id="header-progress-text" class="text-xs font-heading font-bold text-gold-light">0%</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 5 Navigation Tabs -->
+        <nav class="bg-white/95 backdrop-blur border-t border-gold/30 shadow-sm">
+            <div class="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
+                <div class="flex overflow-x-auto no-scrollbar gap-1 sm:gap-2 py-2" role="tablist">
+                    <button onclick="switchTab('tab-theory')" id="btn-tab-theory" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl font-heading text-sm font-semibold whitespace-nowrap transition-all bg-maroon text-white shadow-md">
+                        <span>📚</span> แผนการสอน & ทฤษฎี
+                    </button>
+                    <button onclick="switchTab('tab-simulator')" id="btn-tab-simulator" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl font-heading text-sm font-semibold whitespace-nowrap transition-all text-gray-600 hover:bg-maroon-soft hover:text-maroon">
+                        <span>🤖</span> ห้องจำลอง M2M
+                    </button>
+                    <button onclick="switchTab('tab-lab')" id="btn-tab-lab" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl font-heading text-sm font-semibold whitespace-nowrap transition-all text-gray-600 hover:bg-maroon-soft hover:text-maroon">
+                        <span>💻</span> ใบงานปฏิบัติการ & โค้ด Wokwi
+                    </button>
+                    <button onclick="switchTab('tab-quiz')" id="btn-tab-quiz" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl font-heading text-sm font-semibold whitespace-nowrap transition-all text-gray-600 hover:bg-maroon-soft hover:text-maroon">
+                        <span>📝</span> แบบทดสอบ & Rubrics
+                    </button>
+                    <button onclick="switchTab('tab-checklist')" id="btn-tab-checklist" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-xl font-heading text-sm font-semibold whitespace-nowrap transition-all text-gray-600 hover:bg-maroon-soft hover:text-maroon">
+                        <span>✅</span> เช็กลิสต์ส่งงาน
+                    </button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <!-- ==================== MAIN CONTENT ==================== -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+        <!-- ==================== TAB 1: LESSON PLAN & THEORY ==================== -->
+        <section id="tab-theory" class="tab-panel active space-y-8">
+            <!-- Hero Intro Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gold/40 p-6 sm:p-8 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-44 h-44 bg-gold/10 rounded-bl-full pointer-events-none"></div>
+                <div class="relative z-10">
+                    <span class="text-xs font-heading font-bold text-gold-dark uppercase tracking-wider">สัปดาห์ที่ 11 — หน่วยที่ 4</span>
+                    <h2 class="font-heading text-2xl sm:text-3xl font-bold text-maroon mt-1 mb-3">
+                        การรับ-ส่งข้อมูลด้วยโปรโตคอล MQTT และการควบคุมแบบ M2M (Machine-to-Machine)
+                    </h2>
+                    <p class="text-gray-700 text-base sm:text-lg leading-relaxed mb-5">
+                        ยกระดับระบบ IoT จากการสั่งงานด้วยมือมนุษย์ไปสู่ <strong>ระบบอัตโนมัติแบบเครื่องต่อเครื่อง (M2M)</strong> โดยให้บอร์ด ESP32 ตัวที่ 1 (Node A: Sensor) อ่านค่าสภาพแวดล้อมและส่งคำสั่งผ่าน <strong>MQTT Broker</strong> ไปควบคุมบอร์ด ESP32 ตัวที่ 2 (Node B: Actuator) ได้เองโดยอัตโนมัติ
+                    </p>
+                    <div class="flex flex-wrap gap-3">
+                        <span class="px-4 py-2 rounded-xl bg-maroon-soft border border-maroon/20 text-maroon-dark text-sm font-semibold">⏱️ ระยะเวลา: 4 ชั่วโมง (ทฤษฎี 1 ชม. / ปฏิบัติ 3 ชม.)</span>
+                        <span class="px-4 py-2 rounded-xl bg-gold-soft border border-gold/40 text-amber-900 text-sm font-semibold">🛠️ เครื่องมือ: ESP32 (2 บอร์ดบน Wokwi), HiveMQ Broker, PubSubClient</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Learning Outcomes (3 Domains) -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 border-t-4 border-t-maroon">
+                    <div class="text-2xl mb-3">🧠</div>
+                    <h3 class="font-heading font-bold text-lg text-maroon mb-2">ด้านความรู้ (พุทธิพิสัย)</h3>
+                    <p class="text-sm sm:text-base text-gray-600 leading-relaxed">
+                        อธิบายสถาปัตยกรรม <strong>M2M</strong>, โครงสร้าง MQTT Topic, การใช้ <strong>Wildcards (<code class="font-mono text-xs">+</code>, <code class="font-mono text-xs">#</code>)</strong>, ระดับ <strong>QoS (0, 1, 2)</strong> และ <strong>Retained Message</strong> ได้ถูกต้อง
+                    </p>
+                </div>
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 border-t-4 border-t-gold">
+                    <div class="text-2xl mb-3">⚙️</div>
+                    <h3 class="font-heading font-bold text-lg text-amber-800 mb-2">ด้านทักษะ (ทักษะพิสัย)</h3>
+                    <p class="text-sm sm:text-base text-gray-600 leading-relaxed">
+                        เขียนโปรแกรมเชื่อม ESP32 จำนวน 2 บอร์ด (Node A Publisher และ Node B Subscriber) ให้สื่อสารควบคุมพัดลม/ไฟเตือนแบบ M2M อัตโนมัติบน Wokwi ได้สำเร็จ
+                    </p>
+                </div>
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 border-t-4 border-t-maroon-light">
+                    <div class="text-2xl mb-3">🛡️</div>
+                    <h3 class="font-heading font-bold text-lg text-maroon-light mb-2">ด้านเจตคติ (จิตพิสัย)</h3>
+                    <p class="text-sm sm:text-base text-gray-600 leading-relaxed">
+                        ออกแบบชื่อ Topic อย่างเป็นระบบไม่ซ้ำกับเพื่อนในห้องเรียน มีความรอบคอบในการทดสอบเงื่อนไข Threshold และส่งงานตรงตามเวลาที่กำหนด
+                    </p>
+                </div>
+            </div>
+
+            <!-- 4-Hour Lesson Plan Table -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="bg-maroon text-white px-6 py-4 flex items-center justify-between">
+                    <h3 class="font-heading text-lg font-bold flex items-center gap-2">
+                        <span>🗓️</span> แผนการจัดการเรียนรู้ประจำสัปดาห์ที่ 11 (4 ชั่วโมง)
+                    </h3>
+                    <span class="text-xs font-heading bg-gold text-maroon-dark px-3 py-1 rounded-full font-bold">Active Learning</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm sm:text-base">
+                        <thead>
+                            <tr class="bg-gold-soft/80 text-maroon-dark font-heading text-sm border-b border-gold/30">
+                                <th class="py-3.5 px-5 w-32">ช่วงเวลา</th>
+                                <th class="py-3.5 px-5">กิจกรรมการเรียนรู้</th>
+                                <th class="py-3.5 px-5 w-56">สื่อและเครื่องมือ</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <tr class="hover:bg-surface">
+                                <td class="py-3.5 px-5 font-heading font-bold text-maroon whitespace-nowrap">ชั่วโมงที่ 1</td>
+                                <td class="py-3.5 px-5"><span class="px-2 py-0.5 text-xs font-semibold rounded bg-blue-100 text-blue-800 mr-1.5">ทฤษฎี</span> บรรยายหลักการ M2M, โครงสร้าง Topic, Wildcards (`+`, `#`), QoS 0–2 และ Retained Message พร้อมสาธิตผ่านห้องจำลอง M2M</td>
+                                <td class="py-3.5 px-5 text-gray-600">เว็บ Interactive, ห้องจำลอง M2M</td>
+                            </tr>
+                            <tr class="hover:bg-surface">
+                                <td class="py-3.5 px-5 font-heading font-bold text-maroon whitespace-nowrap">ชั่วโมงที่ 2</td>
+                                <td class="py-3.5 px-5"><span class="px-2 py-0.5 text-xs font-semibold rounded bg-amber-100 text-amber-800 mr-1.5">ปฏิบัติ Node A</span> สร้างโปรเจกต์ Wokwi แท็บที่ 1 ต่อวงจร ESP32 + DHT22 เขียนโค้ด Publisher ส่งค่าอุณหภูมิและคำสั่ง <code class="font-mono text-xs">FAN_ON</code>/<code class="font-mono text-xs">FAN_OFF</code> ด้วย <code class="font-mono text-xs">millis()</code></td>
+                                <td class="py-3.5 px-5 text-gray-600">Wokwi (Tab 1), DHTesp, PubSubClient</td>
+                            </tr>
+                            <tr class="hover:bg-surface">
+                                <td class="py-3.5 px-5 font-heading font-bold text-maroon whitespace-nowrap">ชั่วโมงที่ 3</td>
+                                <td class="py-3.5 px-5"><span class="px-2 py-0.5 text-xs font-semibold rounded bg-emerald-100 text-emerald-800 mr-1.5">ปฏิบัติ Node B</span> สร้างโปรเจกต์ Wokwi แท็บที่ 2 ต่อวงจร ESP32 + LED เขียว/แดง เขียนโค้ด Subscriber รับคำสั่ง M2M และควบคุมอุปกรณ์อัตโนมัติ</td>
+                                <td class="py-3.5 px-5 text-gray-600">Wokwi (Tab 2), HiveMQ Broker</td>
+                            </tr>
+                            <tr class="hover:bg-surface">
+                                <td class="py-3.5 px-5 font-heading font-bold text-maroon whitespace-nowrap">ชั่วโมงที่ 4</td>
+                                <td class="py-3.5 px-5"><span class="px-2 py-0.5 text-xs font-semibold rounded bg-purple-100 text-purple-800 mr-1.5">ทดสอบ & ประเมิน</span> รัน Wokwi ทั้ง 2 แท็บพร้อมกัน ทดสอบเลื่อนอุณหภูมิเกิน 32°C, ทำโจทย์ Fast Track (Wildcard `#`) และตรวจ Rubrics</td>
+                                <td class="py-3.5 px-5 text-gray-600">เกณฑ์ Rubrics, เช็กลิสต์ส่งงาน</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Interactive Concept 1: M2M Architecture -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+                <h3 class="font-heading text-xl font-bold text-maroon mb-4 flex items-center gap-2">
+                    <span class="w-1.5 h-6 bg-gold rounded-full inline-block"></span>
+                    1. การสื่อสารแบบ M2M (Machine-to-Machine)
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-center text-center">
+                    <div class="p-4 rounded-xl bg-maroon-soft border border-maroon/20">
+                        <div class="text-2xl mb-1">🌡️</div>
+                        <div class="font-heading font-bold text-maroon text-sm">Node A (ESP32)</div>
+                        <div class="text-xs text-gray-600 mt-1">อ่าน DHT22 หากเกิน 32°C สั่ง <strong>Publish</strong> ทันที</div>
+                    </div>
+                    <div class="text-gold-dark font-bold text-xl hidden md:block">━━▶</div>
+                    <div class="p-4 rounded-xl bg-gold-soft border-2 border-gold">
+                        <div class="text-2xl mb-1">☁️</div>
+                        <div class="font-heading font-bold text-amber-900 text-sm">HiveMQ Broker</div>
+                        <div class="text-xs text-amber-800 mt-1">รับข้อความตาม Topic แล้วส่งต่อทันทีแบบ Real-time</div>
+                    </div>
+                    <div class="text-gold-dark font-bold text-xl hidden md:block">━━▶</div>
+                    <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <div class="text-2xl mb-1">🌀</div>
+                        <div class="font-heading font-bold text-emerald-800 text-sm">Node B (ESP32)</div>
+                        <div class="text-xs text-emerald-700 mt-1"><strong>Subscribe</strong> รับคำสั่งแล้วเปิดพัดลมอัตโนมัติ</div>
+                    </div>
+                </div>
+                <p class="mt-4 text-sm text-gray-600 bg-surface p-3.5 rounded-xl border border-gray-200">
+                    💡 <strong>จุดเด่นของ M2M:</strong> อุปกรณ์ทั้งสองไม่จำเป็นต้องอยู่ห้องเดียวกันหรือวง Wi-Fi เดียวกัน และทำงานประสานกันได้เอง <strong>โดยไม่ต้องรอให้มนุษย์มากดปุ่มบนหน้าจอ</strong>
+                </p>
+            </div>
+
+            <!-- Interactive Concept 2: MQTT Topic Hierarchy & Wildcards -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+                <h3 class="font-heading text-xl font-bold text-maroon mb-2 flex items-center gap-2">
+                    <span class="w-1.5 h-6 bg-gold rounded-full inline-block"></span>
+                    2. โครงสร้าง MQTT Topic และ Wildcards (<code class="font-mono text-base bg-maroon-soft px-1.5 rounded">+</code> vs <code class="font-mono text-base bg-maroon-soft px-1.5 rounded">#</code>)
+                </h3>
+                <p class="text-sm text-gray-600 mb-4">คลิกปุ่มรูปแบบ Wildcard ด้านล่างเพื่อดูว่า Topic ใดบ้างที่จะถูกรับข้อความ (Match)</p>
+
+                <div class="flex flex-wrap gap-2.5 mb-4">
+                    <button onclick="filterWildcard('exact')" id="wc-btn-exact" class="wc-btn px-4 py-2 rounded-xl font-mono text-xs sm:text-sm font-semibold border transition bg-maroon text-white border-maroon">
+                        kbtc/iot/student01/m2m/temp (เจาะจง)
+                    </button>
+                    <button onclick="filterWildcard('plus')" id="wc-btn-plus" class="wc-btn px-4 py-2 rounded-xl font-mono text-xs sm:text-sm font-semibold border transition bg-white text-gray-700 border-gray-300 hover:border-maroon">
+                        kbtc/iot/+/m2m/temp (Single-level +)
+                    </button>
+                    <button onclick="filterWildcard('hash')" id="wc-btn-hash" class="wc-btn px-4 py-2 rounded-xl font-mono text-xs sm:text-sm font-semibold border transition bg-white text-gray-700 border-gray-300 hover:border-maroon">
+                        kbtc/iot/# (Multi-level #)
+                    </button>
+                </div>
+
+                <div id="wc-desc" class="text-sm text-maroon-dark bg-gold-soft/70 border border-gold/40 rounded-xl p-3 mb-4 font-medium">
+                    <!-- Populated by JS -->
+                </div>
+
+                <div id="wc-topic-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 font-mono text-xs sm:text-sm">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Concept 3: QoS & Retained Message Table -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-maroon-dark to-maroon text-white px-6 py-4">
+                    <h3 class="font-heading text-lg font-bold">3. ระดับคุณภาพการส่งข้อมูล (QoS 0, 1, 2) และ Retained Message</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm sm:text-base">
+                        <thead>
+                            <tr class="bg-gold-soft/80 text-maroon-dark font-heading text-sm border-b border-gold/30">
+                                <th class="py-3 px-5 w-44">คุณสมบัติ</th>
+                                <th class="py-3 px-5">คำอธิบายการทำงาน</th>
+                                <th class="py-3 px-5 w-64">ตัวอย่างการใช้งานจริง</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <tr>
+                                <td class="py-3.5 px-5 font-heading font-bold text-maroon">QoS 0 <span class="block text-xs font-normal text-gray-500">At most once</span></td>
+                                <td class="py-3.5 px-5 text-gray-700">ส่งแล้วจบเลย (Fire and Forget) ไม่มีการยืนยันกลับ เร็วที่สุดและประหยัดแบนด์วิดท์</td>
+                                <td class="py-3.5 px-5 text-gray-600">ส่งค่าอุณหภูมิ/ความชื้นที่อัปเดตถี่ๆ ทุก 2–5 วินาที</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-heading font-bold text-maroon">QoS 1 <span class="block text-xs font-normal text-gray-500">At least once</span></td>
+                                <td class="py-3.5 px-5 text-gray-700">รับประกันว่าข้อมูลถึงปลายทางอย่างน้อย 1 ครั้ง (มี PUBACK ยืนยัน) อาจได้รับซ้ำได้</td>
+                                <td class="py-3.5 px-5 text-gray-600">คำสั่ง M2M เปิด-ปิดพัดลม (`FAN_ON`/`FAN_OFF`)</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-heading font-bold text-maroon">QoS 2 <span class="block text-xs font-normal text-gray-500">Exactly once</span></td>
+                                <td class="py-3.5 px-5 text-gray-700">รับประกันว่าถึงปลายทางเพียงครั้งเดียวเป๊ะ (4-way handshake) ช้าที่สุดแต่แม่นยำสูงสุด</td>
+                                <td class="py-3.5 px-5 text-gray-600">ระบบตัดเงินอัตโนมัติ หรือระบบความปลอดภัยสูง</td>
+                            </tr>
+                            <tr class="bg-maroon-soft/40">
+                                <td class="py-3.5 px-5 font-heading font-bold text-amber-800">Retained Message</td>
+                                <td class="py-3.5 px-5 text-gray-700">ให้ Broker <strong>จำข้อความล่าสุด</strong> ของ Topic นั้นไว้ เมื่อ Node B เพิ่งเปิดเครื่องและ Subscribe จะได้รับคำสั่งล่าสุดทันที</td>
+                                <td class="py-3.5 px-5 text-gray-600">ซิงก์สถานะพัดลม/ไฟหลังไฟดับ (ไม่ต้องรอ Node A ส่งใหม่)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: INTERACTIVE M2M SIMULATOR ==================== -->
+        <section id="tab-simulator" class="tab-panel space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-gold/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-heading text-xl sm:text-2xl font-bold text-maroon">🤖 ห้องจำลองการควบคุมแบบ M2M (Machine-to-Machine Simulator)</h2>
+                    <p class="text-sm text-gray-600">ลองเลื่อนแถบอุณหภูมิของ <strong>Node A</strong> ให้สูงกว่าค่าเกณฑ์ (Threshold) แล้วสังเกตการสั่งเปิดพัดลมที่ <strong>Node B</strong> อัตโนมัติผ่าน Broker</p>
+                </div>
+                <span class="self-start sm:self-center px-3.5 py-1.5 rounded-full text-xs font-heading font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    ● M2M Link Active
+                </span>
+            </div>
+
+            <!-- 3-Column M2M Simulator -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+
+                <!-- LEFT: NODE A (ESP32 Sensor / Publisher) -->
+                <div class="bg-white rounded-2xl shadow-md border-2 border-maroon/30 overflow-hidden flex flex-col">
+                    <div class="bg-maroon text-white px-5 py-3.5 flex items-center justify-between">
+                        <div class="font-heading font-bold text-sm sm:text-base">🌡️ Node A: ESP32 Sensor</div>
+                        <span class="px-2 py-0.5 rounded bg-gold text-maroon-dark font-mono text-xs font-bold">Publisher</span>
+                    </div>
+                    <div class="p-5 space-y-5 flex-grow flex flex-col justify-between">
+                        <div class="space-y-4">
+                            <!-- Temp Slider -->
+                            <div class="p-3.5 rounded-xl bg-maroon-soft/60 border border-maroon/20">
+                                <div class="flex justify-between items-center mb-1.5">
+                                    <span class="font-heading text-sm font-bold text-maroon">อุณหภูมิ (DHT22)</span>
+                                    <span id="sim-temp-val" class="font-mono text-lg font-bold text-maroon-dark">29.0 °C</span>
+                                </div>
+                                <input type="range" id="sim-temp-slider" min="15" max="50" step="0.5" value="29" oninput="onNodeASensorChange()" class="w-full h-2 bg-gray-300 rounded-lg cursor-pointer">
+                                <div class="flex justify-between text-[11px] font-mono text-gray-500 mt-1">
+                                    <span>15°C</span><span>32°C</span><span>50°C</span>
+                                </div>
+                            </div>
+
+                            <!-- Humidity Slider -->
+                            <div class="p-3.5 rounded-xl bg-gold-soft/70 border border-gold/40">
+                                <div class="flex justify-between items-center mb-1.5">
+                                    <span class="font-heading text-sm font-bold text-amber-900">ความชื้น (DHT22)</span>
+                                    <span id="sim-hum-val" class="font-mono text-lg font-bold text-amber-800">60 %</span>
+                                </div>
+                                <input type="range" id="sim-hum-slider" min="20" max="95" step="1" value="60" oninput="onNodeASensorChange()" class="w-full h-2 bg-gray-300 rounded-lg cursor-pointer">
+                            </div>
+
+                            <!-- Auto-Threshold Input -->
+                            <div class="flex items-center justify-between p-3.5 rounded-xl bg-surface border border-gray-200">
+                                <div>
+                                    <div class="font-heading text-sm font-bold text-gray-800">เกณฑ์เปิดพัดลมอัตโนมัติ</div>
+                                    <div class="text-xs text-gray-500">สั่ง FAN_ON เมื่อ Temp &ge; ค่านี้</div>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <input type="number" id="sim-threshold" value="32" min="20" max="45" onchange="onNodeASensorChange()" class="w-16 text-center font-mono font-bold text-maroon px-2 py-1.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-maroon">
+                                    <span class="text-xs font-mono font-bold text-gray-600">°C</span>
+                                </div>
+                            </div>
+
+                            <!-- Auto-Publish Toggle -->
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-surface border border-gray-200 cursor-pointer">
+                                <span class="font-heading text-sm font-semibold text-gray-700">ส่งข้อมูลอัตโนมัติ (Auto-Publish)</span>
+                                <input type="checkbox" id="sim-auto-pub" checked class="w-5 h-5 accent-[#7B1E26] cursor-pointer">
+                            </label>
+                        </div>
+
+                        <button onclick="publishM2MPacket()" class="w-full py-2.5 rounded-xl bg-maroon hover:bg-maroon-dark active:scale-[0.98] text-white font-heading font-semibold text-sm shadow transition flex items-center justify-center gap-2">
+                            <span>📤</span> Publish Now (ส่งข้อมูลทันที)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- CENTER: HIVEMQ MQTT BROKER -->
+                <div class="bg-slate-900 text-white rounded-2xl shadow-md border-2 border-gold/60 overflow-hidden flex flex-col">
+                    <div class="bg-slate-800 px-5 py-3.5 border-b border-slate-700 flex items-center justify-between">
+                        <div class="font-heading font-bold text-gold-light text-sm sm:text-base">☁️ HiveMQ MQTT Broker</div>
+                        <span class="font-mono text-[11px] text-emerald-400">Port: 1883</span>
+                    </div>
+                    <div class="p-5 space-y-4 flex-grow flex flex-col">
+                        <!-- QoS & Retained Controls -->
+                        <div class="grid grid-cols-2 gap-3 text-xs">
+                            <div class="bg-slate-800 p-2.5 rounded-xl border border-slate-700">
+                                <label class="block text-slate-400 mb-1 font-heading">ระดับ QoS</label>
+                                <select id="sim-qos" class="w-full bg-slate-900 text-gold-light font-mono px-2 py-1 rounded border border-slate-600 focus:outline-none">
+                                    <option value="0">QoS 0 (Fast)</option>
+                                    <option value="1" selected>QoS 1 (Ack)</option>
+                                </select>
+                            </div>
+                            <label class="bg-slate-800 p-2.5 rounded-xl border border-slate-700 flex flex-col justify-between cursor-pointer">
+                                <span class="text-slate-400 font-heading">Retained Msg</span>
+                                <div class="flex items-center gap-2 mt-1">
+                                    <input type="checkbox" id="sim-retained" checked class="w-4 h-4 accent-[#D4AF37]">
+                                    <span class="font-mono text-emerald-300">Active</span>
+                                </div>
+                            </label>
+                        </div>
+
+                        <!-- Live Animated Packet Card -->
+                        <div id="broker-packet-card" class="p-3.5 rounded-xl bg-slate-800/90 border border-gold/50 space-y-1.5">
+                            <div class="flex items-center justify-between text-[11px] font-mono text-gold-light">
+                                <span>📦 LATEST M2M PACKET</span>
+                                <span id="packet-meta">QoS 1 | Retained</span>
+                            </div>
+                            <div class="font-mono text-xs text-sky-300 truncate">
+                                Topic: <span id="packet-topic">kbtc/iot/student01/m2m/cmd</span>
+                            </div>
+                            <div class="font-mono text-xs text-emerald-300">
+                                Payload: <span id="packet-payload" class="font-bold bg-black/40 px-2 py-0.5 rounded">FAN_OFF</span>
+                            </div>
+                        </div>
+
+                        <!-- Scrolling Broker Log -->
+                        <div class="bg-black rounded-xl border border-slate-700 flex flex-col flex-grow overflow-hidden">
+                            <div class="px-3 py-1.5 bg-slate-800 border-b border-slate-700 flex justify-between items-center">
+                                <span class="font-mono text-[11px] text-gold-light">📟 Broker Message Log</span>
+                                <button onclick="clearBrokerLog()" class="text-[11px] text-slate-400 hover:text-white">ล้าง Log</button>
+                            </div>
+                            <div id="broker-log" class="p-3 font-mono text-[11px] text-slate-300 h-44 overflow-y-auto space-y-1.5">
+                                <div class="text-emerald-400">[Broker] broker.hivemq.com ready for M2M traffic...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT: NODE B (ESP32 Actuator / Subscriber) -->
+                <div class="bg-white rounded-2xl shadow-md border-2 border-emerald-500/40 overflow-hidden flex flex-col">
+                    <div class="bg-emerald-700 text-white px-5 py-3.5 flex items-center justify-between">
+                        <div class="font-heading font-bold text-sm sm:text-base">🌀 Node B: ESP32 Actuator</div>
+                        <span class="px-2 py-0.5 rounded bg-white text-emerald-800 font-mono text-xs font-bold">Subscriber</span>
+                    </div>
+                    <div class="p-5 space-y-5 flex-grow flex flex-col justify-between items-center text-center">
+                        <!-- Animated Cooling Fan SVG -->
+                        <div class="w-full p-4 rounded-2xl bg-slate-900 text-white flex flex-col items-center">
+                            <div class="text-xs font-mono text-slate-400 mb-2">Cooling Fan / Relay (GPIO 2)</div>
+                            <svg viewBox="0 0 120 120" class="w-28 h-28">
+                                <circle cx="60" cy="60" r="54" fill="#1E293B" stroke="#475569" stroke-width="4"/>
+                                <g id="fan-blades">
+                                    <path d="M60 60 C50 30, 35 18, 60 14 C85 18, 70 30, 60 60" fill="#D4AF37"/>
+                                    <path d="M60 60 C90 50, 102 35, 106 60 C102 85, 90 70, 60 60" fill="#D4AF37"/>
+                                    <path d="M60 60 C70 90, 85 102, 60 106 C35 102, 50 90, 60 60" fill="#D4AF37"/>
+                                    <path d="M60 60 C30 70, 18 85, 14 60 C18 35, 30 50, 60 60" fill="#D4AF37"/>
+                                </g>
+                                <circle cx="60" cy="60" r="12" fill="#7B1E26" stroke="#F3D574" stroke-width="2.5"/>
+                            </svg>
+                            <div id="nodeb-fan-status" class="mt-2 font-heading font-bold text-sm text-slate-400">พัดลม: หยุดทำงาน (STANDBY)</div>
+                        </div>
+
+                        <!-- LED Indicators (Green GPIO 2 & Red GPIO 4) -->
+                        <div class="grid grid-cols-2 gap-4 w-full">
+                            <div class="p-3.5 rounded-xl bg-surface border border-gray-200 flex flex-col items-center">
+                                <div id="nodeb-led-green" class="w-10 h-10 rounded-full border-2 led-off transition-all duration-300 mb-2"></div>
+                                <div class="font-heading font-bold text-xs text-gray-800">LED เขียว (GPIO 2)</div>
+                                <div class="text-[11px] text-gray-500">สถานะพัดลม / Relay</div>
+                            </div>
+                            <div class="p-3.5 rounded-xl bg-surface border border-gray-200 flex flex-col items-center">
+                                <div id="nodeb-led-red" class="w-10 h-10 rounded-full border-2 led-off transition-all duration-300 mb-2"></div>
+                                <div class="font-heading font-bold text-xs text-gray-800">LED แดง (GPIO 4)</div>
+                                <div class="text-[11px] text-gray-500">แจ้งเตือน Overheat</div>
+                            </div>
+                        </div>
+
+                        <!-- Automatic M2M Status Badge -->
+                        <div id="nodeb-m2m-banner" class="w-full p-3 rounded-xl bg-gray-100 border border-gray-200 text-xs font-heading text-gray-600">
+                            รอรับคำสั่ง M2M อัตโนมัติจาก Node A (ไม่ต้องคลิกเอง)
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 3: M2M LAB & WOKWI CODE GENERATOR ==================== -->
+        <section id="tab-lab" class="tab-panel space-y-6">
+            <!-- Student ID Topic Customizer -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gold/40 p-6">
+                <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                    <div class="flex-grow max-w-lg">
+                        <span class="text-xs font-heading font-bold text-gold-dark uppercase tracking-wider">ใบงานปฏิบัติการ M2M บน Wokwi (เปิด 2 แท็บพร้อมกัน)</span>
+                        <h2 class="font-heading text-2xl font-bold text-maroon mt-0.5 mb-3">ปรับแต่งรหัสนักศึกษา (Auto-Update Topic)</h2>
+                        <div class="flex items-center">
+                            <span class="px-3 py-2.5 bg-gray-100 border border-r-0 border-gray-300 rounded-l-xl font-mono text-xs sm:text-sm text-gray-500">kbtc/iot/</span>
+                            <input type="text" id="lab-student-id" value="student01" oninput="updateLabCode()" class="w-full font-mono text-sm font-bold text-maroon px-3 py-2.5 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-maroon bg-white">
+                            <span class="px-3 py-2.5 bg-gray-100 border border-l-0 border-gray-300 rounded-r-xl font-mono text-xs sm:text-sm text-gray-500">/m2m/...</span>
+                        </div>
+                    </div>
+                    <div class="text-xs sm:text-sm bg-gold-soft/80 border border-gold/40 rounded-xl p-3.5 text-amber-950">
+                        <strong>📦 ไลบรารีที่ต้องติดตั้งใน Wokwi:</strong><br>
+                        • Node A: <code class="font-mono text-maroon font-bold">PubSubClient</code>, <code class="font-mono text-maroon font-bold">DHT sensor library for ESPx</code><br>
+                        • Node B: <code class="font-mono text-maroon font-bold">PubSubClient</code>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pinout Tables (Node A & Node B) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Node A Pinout -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="bg-maroon text-white px-5 py-3 font-heading font-bold text-sm">🔌 ผังการต่อสาย Node A (ESP32 Publisher)</div>
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-maroon-soft text-maroon-dark font-heading text-xs">
+                            <tr><th class="py-2.5 px-4">อุปกรณ์</th><th class="py-2.5 px-4">ขาอุปกรณ์</th><th class="py-2.5 px-4">ขา ESP32</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 font-mono text-xs sm:text-sm">
+                            <tr><td class="py-2.5 px-4 font-sans font-semibold">DHT22 Sensor</td><td class="py-2.5 px-4">VCC</td><td class="py-2.5 px-4 text-maroon font-bold">3V3</td></tr>
+                            <tr><td class="py-2.5 px-4 font-sans font-semibold">DHT22 Sensor</td><td class="py-2.5 px-4">SDA (Data)</td><td class="py-2.5 px-4 text-maroon font-bold">GPIO 15</td></tr>
+                            <tr><td class="py-2.5 px-4 font-sans font-semibold">DHT22 Sensor</td><td class="py-2.5 px-4">GND</td><td class="py-2.5 px-4 font-bold">GND</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Node B Pinout -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="bg-emerald-700 text-white px-5 py-3 font-heading font-bold text-sm">🔌 ผังการต่อสาย Node B (ESP32 Subscriber)</div>
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-emerald-50 text-emerald-900 font-heading text-xs">
+                            <tr><th class="py-2.5 px-4">อุปกรณ์</th><th class="py-2.5 px-4">ขาอุปกรณ์</th><th class="py-2.5 px-4">ขา ESP32</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 font-mono text-xs sm:text-sm">
+                            <tr><td class="py-2.5 px-4 font-sans font-semibold">LED เขียว (พัดลม/Relay)</td><td class="py-2.5 px-4">Anode (+) ผ่าน 220Ω</td><td class="py-2.5 px-4 text-emerald-700 font-bold">GPIO 2</td></tr>
+                            <tr><td class="py-2.5 px-4 font-sans font-semibold">LED แดง (แจ้งเตือนร้อน)</td><td class="py-2.5 px-4">Anode (+) ผ่าน 220Ω</td><td class="py-2.5 px-4 text-red-600 font-bold">GPIO 4</td></tr>
+                            <tr><td class="py-2.5 px-4 font-sans font-semibold">LED ทั้ง 2 ดวง</td><td class="py-2.5 px-4">Cathode (-)</td><td class="py-2.5 px-4 font-bold">GND</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Code Sub-tabs (Node A / Node B) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="bg-gray-100 px-4 pt-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex gap-2">
+                        <button onclick="switchCodeTab('nodeA')" id="code-tab-nodeA" class="px-4 py-2.5 rounded-t-xl font-heading text-sm font-bold bg-[#1e1e1e] text-gold-light">
+                            📤 โค้ด Node A (Publisher)
+                        </button>
+                        <button onclick="switchCodeTab('nodeB')" id="code-tab-nodeB" class="px-4 py-2.5 rounded-t-xl font-heading text-sm font-bold bg-gray-200 text-gray-600 hover:bg-gray-300">
+                            📥 โค้ด Node B (Subscriber)
+                        </button>
+                    </div>
+                    <button onclick="copyActiveCode()" class="mb-2 px-4 py-1.5 rounded-xl bg-maroon hover:bg-maroon-dark text-white font-heading text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
+                        📋 คัดลอกโค้ด
+                    </button>
+                </div>
+
+                <div class="bg-[#1e1e1e] text-emerald-300">
+                    <pre id="code-display-nodeA" class="p-4 sm:p-6 font-mono text-xs sm:text-sm leading-relaxed overflow-x-auto"></pre>
+                    <pre id="code-display-nodeB" class="hidden p-4 sm:p-6 font-mono text-xs sm:text-sm leading-relaxed overflow-x-auto"></pre>
+                </div>
+            </div>
+
+            <!-- Fast Track Challenge Box -->
+            <div class="bg-gradient-to-r from-maroon-dark to-maroon text-white rounded-2xl p-6 shadow-md border-2 border-gold/70">
+                <div class="flex items-start gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-gold text-maroon-dark flex items-center justify-center text-2xl shrink-0 font-bold shadow">🚀</div>
+                    <div>
+                        <span class="inline-block px-2.5 py-0.5 rounded-full bg-gold/20 text-gold-light text-xs font-heading font-bold border border-gold/40 mb-1.5">Fast Track Challenge</span>
+                        <h3 class="font-heading text-lg sm:text-xl font-bold text-white mb-1.5">สร้างโหนดมอนิเตอร์กลางด้วย MQTT Wildcard (<code class="font-mono text-gold-light">#</code>)</h3>
+                        <p class="text-gray-200 text-sm sm:text-base leading-relaxed">
+                            เปิด HiveMQ Web Client หรือสร้าง Node C บน Wokwi แล้วสั่ง Subscribe หัวข้อ <code class="font-mono text-xs bg-black/30 text-gold-light px-2 py-0.5 rounded">kbtc/iot/#</code> เพื่อดักรับและแสดงผลข้อมูลอุณหภูมิและคำสั่ง M2M จากเพื่อนทุกเครื่องในห้องเรียนพร้อมกันแบบเรียลไทม์
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 4: QUIZ & RUBRICS ==================== -->
+        <section id="tab-quiz" class="tab-panel space-y-8">
+            <!-- 4-Question Interactive Quiz -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="bg-maroon text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="font-heading text-xl font-bold">📝 แบบทดสอบทบทวนความรู้ MQTT & M2M (4 ข้อ)</h2>
+                        <p class="text-xs sm:text-sm text-gray-200">คลิกเลือกคำตอบเพื่อตรวจผลและอ่านคำอธิบายทันที</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span id="quiz-score-badge" class="px-3.5 py-1.5 rounded-full bg-gold text-maroon-dark font-heading font-bold text-sm">คะแนน: 0 / 4</span>
+                        <button onclick="resetQuiz()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-heading font-semibold border border-white/20">ทำใหม่</button>
+                    </div>
+                </div>
+                <div id="quiz-container" class="p-6 space-y-5"></div>
+            </div>
+
+            <!-- Rubrics Evaluation Table (100%) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-maroon-dark to-maroon text-white px-6 py-4">
+                    <h3 class="font-heading text-lg font-bold">🏆 เกณฑ์การประเมินผลใบงาน (Rubrics 100%)</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm sm:text-base">
+                        <thead>
+                            <tr class="bg-gold-soft/80 text-maroon-dark font-heading text-sm border-b border-gold/30">
+                                <th class="py-3.5 px-5">เกณฑ์การประเมิน</th>
+                                <th class="py-3.5 px-5 text-center w-28">น้ำหนัก</th>
+                                <th class="py-3.5 px-5">ตัวชี้วัดความสำเร็จ</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <tr>
+                                <td class="py-3.5 px-5 font-heading font-semibold text-maroon">1. การตั้งค่า M2M & Broker</td>
+                                <td class="py-3.5 px-5 text-center font-heading font-bold text-amber-700">30%</td>
+                                <td class="py-3.5 px-5 text-gray-700">Node A และ Node B เชื่อมต่อ Wi-Fi และ HiveMQ Broker สำเร็จ พร้อมตั้งชื่อ Topic ตรงกันทั้งสองฝั่ง</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-heading font-semibold text-maroon">2. ความถูกต้องของโค้ด Node A & B</td>
+                                <td class="py-3.5 px-5 text-center font-heading font-bold text-amber-700">30%</td>
+                                <td class="py-3.5 px-5 text-gray-700">ใช้ <code class="font-mono text-xs">millis()</code> ไม่บล็อกลูป, เมื่อปรับอุณหภูมิเกิน 32°C พัดลม/LED บน Node B ทำงานอัตโนมัติทันที</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-heading font-semibold text-maroon">3. ความเข้าใจและการตอบคำถาม</td>
+                                <td class="py-3.5 px-5 text-center font-heading font-bold text-amber-700">20%</td>
+                                <td class="py-3.5 px-5 text-gray-700">อธิบายหลักการ M2M, ความต่างของ Wildcard <code class="font-mono text-xs">+</code> กับ <code class="font-mono text-xs">#</code> และระดับ QoS ได้ถูกต้อง</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-heading font-semibold text-maroon">4. จิตพิสัยและกิจนิสัยการทำงาน</td>
+                                <td class="py-3.5 px-5 text-center font-heading font-bold text-amber-700">20%</td>
+                                <td class="py-3.5 px-5 text-gray-700">ตั้งชื่อ Topic แยกตามรหัสนักศึกษาไม่ชนเพื่อน, จัดสายไฟเป็นระเบียบ และส่งงานตรงเวลา</td>
+                            </tr>
+                            <tr class="bg-maroon-soft/60 font-heading font-bold text-maroon-dark">
+                                <td class="py-3.5 px-5">รวมคะแนนทั้งหมด</td>
+                                <td class="py-3.5 px-5 text-center text-lg">100%</td>
+                                <td class="py-3.5 px-5 text-sm font-normal text-gray-600">ประเมินจากการสาธิตการทำงานร่วมกันของ Wokwi 2 แท็บ</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 5: PROGRESS CHECKLIST ==================== -->
+        <section id="tab-checklist" class="tab-panel space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 sm:p-8">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h2 class="font-heading text-2xl font-bold text-maroon">✅ เช็กลิสต์ส่งงาน M2M (10 รายการ)</h2>
+                        <p class="text-sm text-gray-600 mt-1">ระบบบันทึกความคืบหน้าอัตโนมัติในเบราว์เซอร์ (<code class="font-mono text-xs">localStorage</code>)</p>
+                    </div>
+                    <button onclick="resetChecklist()" class="self-start sm:self-center px-4 py-2 rounded-xl border border-gray-300 text-gray-600 hover:bg-red-50 hover:text-maroon font-heading text-sm font-semibold transition">
+                        🔄 รีเซ็ตเช็กลิสต์
+                    </button>
+                </div>
+
+                <!-- Progress Bar -->
+                <div class="bg-surface rounded-xl p-5 border border-gold/40 mb-6">
+                    <div class="flex justify-between items-end mb-2">
+                        <span class="font-heading font-semibold text-sm text-gray-700">ความคืบหน้าโดยรวม</span>
+                        <span id="checklist-label" class="font-heading font-bold text-maroon text-lg">0 / 10 รายการ (0%)</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-3.5 overflow-hidden shadow-inner">
+                        <div id="checklist-bar" class="bg-gradient-to-r from-maroon via-maroon-light to-gold-light h-3.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Completion Banner -->
+                <div id="checklist-banner" class="hidden mb-6 p-5 rounded-2xl bg-gradient-to-r from-gold-soft via-amber-100 to-gold-soft border-2 border-gold text-center shadow-sm">
+                    <div class="text-3xl mb-1">🎉🏆🎉</div>
+                    <h3 class="font-heading text-xl font-bold text-maroon-dark">ยอดเยี่ยมมาก! ทำครบทั้ง 10 ขั้นตอนแล้ว</h3>
+                    <p class="text-sm text-amber-900 mt-1">ระบบ M2M ระหว่าง Node A และ Node B ของคุณพร้อมสำหรับการตรวจประเมินแล้วครับ</p>
+                </div>
+
+                <div id="checklist-container" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-maroon-dark text-gray-300 text-center py-4 text-xs sm:text-sm border-t-2 border-gold/50 mt-auto">
+        <div class="max-w-7xl mx-auto px-4">
+            รายวิชาเทคโนโลยีอินเทอร์เน็ตเพื่อสรรพสิ่ง (IoT) • สาขาวิชาเทคโนโลยีธุรกิจดิจิทัล วิทยาลัยเทคนิคกระบี่
+        </div>
+    </footer>
+
+    <!-- Hidden Textarea for Copy -->
+    <textarea id="copy-helper" class="fixed -top-96 left-0 opacity-0 pointer-events-none"></textarea>
+
+    <!-- Custom Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-24 opacity-0 transition-all duration-300 bg-maroon-dark text-white px-5 py-3 rounded-xl shadow-2xl border-l-4 border-gold flex items-center gap-3 pointer-events-none">
+        <span class="text-gold-light text-lg">✓</span>
+        <span id="toast-text" class="font-heading text-sm font-medium">ดำเนินการเรียบร้อย</span>
+    </div>
+
+    <!-- ==================== JAVASCRIPT ==================== -->
+    <script>
+        // 1. TAB NAVIGATION
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-tab').forEach(b => {
+                b.classList.remove('bg-maroon', 'text-white', 'shadow-md');
+                b.classList.add('text-gray-600', 'hover:bg-maroon-soft', 'hover:text-maroon');
+            });
+            document.getElementById(tabId).classList.add('active');
+            const activeBtn = document.getElementById('btn-' + tabId);
+            activeBtn.classList.remove('text-gray-600', 'hover:bg-maroon-soft', 'hover:text-maroon');
+            activeBtn.classList.add('bg-maroon', 'text-white', 'shadow-md');
+            activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+
+        // 2. TOAST
+        let toastTimer = null;
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-text').textContent = msg;
+            t.classList.remove('translate-y-24', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.add('translate-y-24', 'opacity-0'), 2500);
+        }
+
+        // 3. INTERACTIVE WILDCARD EXPLORER (TAB 1)
+        const sampleTopics = [
+            'kbtc/iot/student01/m2m/temp',
+            'kbtc/iot/student02/m2m/temp',
+            'kbtc/iot/student01/m2m/cmd',
+            'kbtc/iot/student02/m2m/cmd'
+        ];
+
+        function filterWildcard(mode) {
+            ['exact', 'plus', 'hash'].forEach(m => {
+                const btn = document.getElementById('wc-btn-' + m);
+                if (m === mode) {
+                    btn.className = 'wc-btn px-4 py-2 rounded-xl font-mono text-xs sm:text-sm font-semibold border transition bg-maroon text-white border-maroon';
+                } else {
+                    btn.className = 'wc-btn px-4 py-2 rounded-xl font-mono text-xs sm:text-sm font-semibold border transition bg-white text-gray-700 border-gray-300 hover:border-maroon';
+                }
+            });
+
+            const descEl = document.getElementById('wc-desc');
+            if (mode === 'exact') descEl.textContent = 'รับเฉพาะข้อความที่ตรงกับชื่อ Topic นี้เป๊ะๆ เพียง 1 ช่องทางเท่านั้น';
+            if (mode === 'plus') descEl.textContent = 'เครื่องหมาย + (Single-level) แทนระดับใดก็ได้ 1 ชั้น — ในที่นี้รับค่า temp ของนักศึกษาทุกคน แต่ไม่รับ cmd';
+            if (mode === 'hash') descEl.textContent = 'เครื่องหมาย # (Multi-level) แทนทุกระดับย่อยที่เหลือทั้งหมด — รับทุกข้อความภายใต้ kbtc/iot/ ทันที';
+
+            const listEl = document.getElementById('wc-topic-list');
+            listEl.innerHTML = sampleTopics.map(topic => {
+                let matched = false;
+                if (mode === 'exact') matched = (topic === 'kbtc/iot/student01/m2m/temp');
+                if (mode === 'plus') matched = topic.endsWith('/m2m/temp');
+                if (mode === 'hash') matched = true;
+
+                return `
+                    <div class="px-3.5 py-2.5 rounded-xl border flex items-center justify-between ${matched ? 'bg-emerald-50 border-emerald-400 text-emerald-900 font-semibold' : 'bg-gray-50 border-gray-200 text-gray-400'}">
+                        <span class="truncate">${topic}</span>
+                        <span class="ml-2 text-xs font-sans shrink-0">${matched ? '✓ รับข้อมูล' : '✗ ไม่รับ'}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 4. INTERACTIVE M2M SIMULATOR (TAB 2)
+        function getTimeNow() {
+            return new Date().toTimeString().split(' ')[0];
+        }
+
+        function addBrokerLog(msg, cls = 'text-slate-300') {
+            const box = document.getElementById('broker-log');
+            const div = document.createElement('div');
+            div.className = cls;
+            div.textContent = `[${getTimeNow()}] ${msg}`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function clearBrokerLog() {
+            document.getElementById('broker-log').innerHTML = '<div class="text-gold-light">[Broker] Log cleared.</div>';
+        }
+
+        function onNodeASensorChange() {
+            const temp = parseFloat(document.getElementById('sim-temp-slider').value);
+            const hum = parseInt(document.getElementById('sim-hum-slider').value, 10);
+            document.getElementById('sim-temp-val').textContent = temp.toFixed(1) + ' °C';
+            document.getElementById('sim-hum-val').textContent = hum + ' %';
+
+            if (document.getElementById('sim-auto-pub').checked) {
+                publishM2MPacket();
+            }
+        }
+
+        function publishM2MPacket() {
+            const temp = parseFloat(document.getElementById('sim-temp-slider').value);
+            const hum = parseInt(document.getElementById('sim-hum-slider').value, 10);
+            const threshold = parseFloat(document.getElementById('sim-threshold').value) || 32;
+            const qos = document.getElementById('sim-qos').value;
+            const retained = document.getElementById('sim-retained').checked;
+            const sid = (document.getElementById('lab-student-id')?.value.trim() || 'student01').replace(/[^a-zA-Z0-9_-]/g, '') || 'student01';
+
+            const isOverheat = temp >= threshold;
+            const cmdPayload = isOverheat ? 'FAN_ON' : 'FAN_OFF';
+            const cmdTopic = `kbtc/iot/${sid}/m2m/cmd`;
+            const tempTopic = `kbtc/iot/${sid}/m2m/temp`;
+
+            // Animate Broker Packet Card
+            const card = document.getElementById('broker-packet-card');
+            card.classList.remove('animate-packet-pulse');
+            void card.offsetWidth;
+            card.classList.add('animate-packet-pulse');
+
+            document.getElementById('packet-meta').textContent = `QoS ${qos}${retained ? ' | Retained' : ''}`;
+            document.getElementById('packet-topic').textContent = cmdTopic;
+            document.getElementById('packet-payload').textContent = cmdPayload;
+
+            addBrokerLog(`Node A PUB [${tempTopic}] {"temp":${temp.toFixed(1)},"hum":${hum}}`, 'text-sky-300');
+            addBrokerLog(`Node A PUB [${cmdTopic}] "${cmdPayload}" (QoS ${qos}) -> Node B`, isOverheat ? 'text-amber-300 font-bold' : 'text-emerald-300');
+
+            // Update Node B (Actuator) Automatically
+            const blades = document.getElementById('fan-blades');
+            const fanStatus = document.getElementById('nodeb-fan-status');
+            const ledGreen = document.getElementById('nodeb-led-green');
+            const ledRed = document.getElementById('nodeb-led-red');
+            const banner = document.getElementById('nodeb-m2m-banner');
+
+            if (isOverheat) {
+                blades.classList.add('fan-spinning');
+                fanStatus.textContent = 'พัดลม: กำลังหมุนระบายความร้อน (ON)';
+                fanStatus.className = 'mt-2 font-heading font-bold text-sm text-emerald-400';
+                ledGreen.className = 'w-10 h-10 rounded-full border-2 led-green-on transition-all duration-300 mb-2';
+                ledRed.className = 'w-10 h-10 rounded-full border-2 led-red-on transition-all duration-300 mb-2';
+                banner.className = 'w-full p-3 rounded-xl bg-red-50 border border-red-300 text-xs font-heading font-bold text-red-800';
+                banner.textContent = `⚡ M2M Triggered! อุณหภูมิ ${temp.toFixed(1)}°C ≥ ${threshold}°C → สั่งเปิดพัดลมอัตโนมัติ`;
+            } else {
+                blades.classList.remove('fan-spinning');
+                fanStatus.textContent = 'พัดลม: หยุดทำงาน (STANDBY)';
+                fanStatus.className = 'mt-2 font-heading font-bold text-sm text-slate-400';
+                ledGreen.className = 'w-10 h-10 rounded-full border-2 led-off transition-all duration-300 mb-2';
+                ledRed.className = 'w-10 h-10 rounded-full border-2 led-off transition-all duration-300 mb-2';
+                banner.className = 'w-full p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-heading font-semibold text-emerald-800';
+                banner.textContent = `✓ อุณหภูมิปกติ (${temp.toFixed(1)}°C < ${threshold}°C) → ปิดพัดลมอัตโนมัติ`;
+            }
+        }
+
+        // 5. LAB CODE GENERATOR (TAB 3)
+        let activeCodeTab = 'nodeA';
+
+        function switchCodeTab(tab) {
+            activeCodeTab = tab;
+            const btnA = document.getElementById('code-tab-nodeA');
+            const btnB = document.getElementById('code-tab-nodeB');
+            const preA = document.getElementById('code-display-nodeA');
+            const preB = document.getElementById('code-display-nodeB');
+
+            if (tab === 'nodeA') {
+                btnA.className = 'px-4 py-2.5 rounded-t-xl font-heading text-sm font-bold bg-[#1e1e1e] text-gold-light';
+                btnB.className = 'px-4 py-2.5 rounded-t-xl font-heading text-sm font-bold bg-gray-200 text-gray-600 hover:bg-gray-300';
+                preA.classList.remove('hidden');
+                preB.classList.add('hidden');
+            } else {
+                btnB.className = 'px-4 py-2.5 rounded-t-xl font-heading text-sm font-bold bg-[#1e1e1e] text-gold-light';
+                btnA.className = 'px-4 py-2.5 rounded-t-xl font-heading text-sm font-bold bg-gray-200 text-gray-600 hover:bg-gray-300';
+                preB.classList.remove('hidden');
+                preA.classList.add('hidden');
+            }
+        }
+
+        function updateLabCode() {
+            const raw = document.getElementById('lab-student-id').value.trim();
+            const sid = raw.replace(/[^a-zA-Z0-9_-]/g, '') || 'student01';
+
+            const codeA = `// ==========================================
+// NODE A: ESP32 Sensor / Publisher (Wokwi Tab 1)
+// Libraries: PubSubClient, DHT sensor library for ESPx
+// ==========================================
+#include <WiFi.h>
+#include <PubSubClient.h>
+#include "DHTesp.h"
+
+#define DHT_PIN 15
+#define TEMP_THRESHOLD 32.0
+
+const char* ssid = "Wokwi-GUEST";
+const char* password = "";
+const char* mqtt_server = "broker.hivemq.com";
+
+const char* topic_temp = "kbtc/iot/${sid}/m2m/temp";
+const char* topic_cmd  = "kbtc/iot/${sid}/m2m/cmd";
+
+WiFiClient espClient;
+PubSubClient client(espClient);
+DHTesp dhtSensor;
+
+unsigned long lastSend = 0;
+const long interval = 3000; // ส่งข้อมูลทุก 3 วินาทีแบบ Non-blocking
+
+void reconnect() {
+  while (!client.connected()) {
+    String clientId = "ESP32-NodeA-" + String(random(0xffff), HEX);
+    if (client.connect(clientId.c_str())) {
+      Serial.println("Node A Connected to MQTT!");
+    } else {
+      delay(3000);
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  dhtSensor.setup(DHT_PIN, DHTesp::DHT22);
+
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) delay(500);
+  Serial.println("Node A WiFi Connected!");
+
+  client.setServer(mqtt_server, 1883);
+}
+
+void loop() {
+  if (!client.connected()) reconnect();
+  client.loop();
+
+  unsigned long now = millis();
+  if (now - lastSend >= interval) {
+    lastSend = now;
+    TempAndHumidity data = dhtSensor.getTempAndHumidity();
+
+    if (!isnan(data.temperature) && !isnan(data.humidity)) {
+      String payload = "{\\"temp\\":" + String(data.temperature, 1) +
+                       ",\\"hum\\":" + String(data.humidity, 1) + "}";
+      client.publish(topic_temp, payload.c_str());
+
+      // ส่งคำสั่ง M2M อัตโนมัติไปยัง Node B พร้อมตั้ง Retained = true
+      if (data.temperature >= TEMP_THRESHOLD) {
+        client.publish(topic_cmd, "FAN_ON", true);
+        Serial.println("M2M Auto -> FAN_ON (" + payload + ")");
+      } else {
+        client.publish(topic_cmd, "FAN_OFF", true);
+        Serial.println("M2M Auto -> FAN_OFF (" + payload + ")");
+      }
+    }
+  }
+}`;
+
+            const codeB = `// ==========================================
+// NODE B: ESP32 Actuator / Subscriber (Wokwi Tab 2)
+// Libraries: PubSubClient
+// ==========================================
+#include <WiFi.h>
+#include <PubSubClient.h>
+
+#define FAN_LED_PIN   2  // LED สีเขียว (จำลองพัดลม/Relay)
+#define ALERT_LED_PIN 4  // LED สีแดง (แจ้งเตือนความร้อนสูง)
+
+const char* ssid = "Wokwi-GUEST";
+const char* password = "";
+const char* mqtt_server = "broker.hivemq.com";
+
+const char* topic_cmd = "kbtc/iot/${sid}/m2m/cmd";
+
+WiFiClient espClient;
+PubSubClient client(espClient);
+
+void callback(char* topic, byte* payload, unsigned int length) {
+  String msg = "";
+  for (unsigned int i = 0; i < length; i++) {
+    msg += (char)payload[i];
+  }
+  Serial.println("M2M Received [" + String(topic) + "]: " + msg);
+
+  if (msg == "FAN_ON") {
+    digitalWrite(FAN_LED_PIN, HIGH);
+    digitalWrite(ALERT_LED_PIN, HIGH);
+  } else if (msg == "FAN_OFF") {
+    digitalWrite(FAN_LED_PIN, LOW);
+    digitalWrite(ALERT_LED_PIN, LOW);
+  }
+}
+
+void reconnect() {
+  while (!client.connected()) {
+    String clientId = "ESP32-NodeB-" + String(random(0xffff), HEX);
+    if (client.connect(clientId.c_str())) {
+      Serial.println("Node B Connected to MQTT!");
+      client.subscribe(topic_cmd);
+    } else {
+      delay(3000);
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(FAN_LED_PIN, OUTPUT);
+  pinMode(ALERT_LED_PIN, OUTPUT);
+
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) delay(500);
+  Serial.println("Node B WiFi Connected!");
+
+  client.setServer(mqtt_server, 1883);
+  client.setCallback(callback);
+}
+
+void loop() {
+  if (!client.connected()) reconnect();
+  client.loop();
+}`;
+
+            document.getElementById('code-display-nodeA').textContent = codeA;
+            document.getElementById('code-display-nodeB').textContent = codeB;
+        }
+
+        function copyActiveCode() {
+            const preId = activeCodeTab === 'nodeA' ? 'code-display-nodeA' : 'code-display-nodeB';
+            const text = document.getElementById(preId).textContent;
+            const helper = document.getElementById('copy-helper');
+            helper.value = text;
+            helper.select();
+            try {
+                document.execCommand('copy');
+                showToast(`คัดลอกโค้ด ${activeCodeTab === 'nodeA' ? 'Node A (Publisher)' : 'Node B (Subscriber)'} เรียบร้อย!`);
+            } catch (e) {
+                showToast('ไม่สามารถคัดลอกอัตโนมัติได้');
+            }
+            window.getSelection().removeAllRanges();
+        }
+
+        // 6. INTERACTIVE QUIZ (TAB 4)
+        const quizData = [
+            {
+                q: '1. ข้อใดอธิบายลักษณะการทำงานของการควบคุมแบบ M2M (Machine-to-Machine) ได้ถูกต้องที่สุด?',
+                options: [
+                    'มนุษย์ต้องกดปุ่มเปิด-ปิดบนมือถือทุกครั้งที่อุณหภูมิสูงขึ้น',
+                    'Node A (เซ็นเซอร์) ส่งคำสั่งผ่าน MQTT Broker ไปควบคุม Node B (อุปกรณ์ปลายทาง) ได้เองโดยอัตโนมัติ',
+                    'บอร์ด ESP32 ทั้งสองตัวต้องต่อสายไฟเชื่อมถึงกันโดยตรงเท่านั้น',
+                    'ไม่สามารถใช้งานผ่านอินเทอร์เน็ตได้'
+                ],
+                answer: 1,
+                explanation: 'M2M คือการที่อุปกรณ์สื่อสารและสั่งงานกันเองโดยอัตโนมัติผ่านเครือข่าย/Broker ตามเงื่อนไขที่ตั้งไว้โดยไม่ต้องรอมนุษย์มากดสั่ง'
+            },
+            {
+                q: '2. หากต้องการ Subscribe เพื่อรับข้อมูล "ทุกหัวข้อย่อย" ภายใต้ kbtc/iot/ ควรใช้ Wildcard ใด?',
+                options: [
+                    'kbtc/iot/+',
+                    'kbtc/iot/*',
+                    'kbtc/iot/#',
+                    'kbtc/iot/?'
+                ],
+                answer: 2,
+                explanation: 'เครื่องหมาย # (Multi-level Wildcard) ใช้แทนระดับย่อยทั้งหมดที่เหลือ ส่วน + แทนได้เพียง 1 ระดับเท่านั้น'
+            },
+            {
+                q: '3. หากต้องการส่งคำสั่ง M2M เช่น "FAN_ON" โดยรับประกันว่าข้อมูลต้องถึงปลายทางอย่างน้อย 1 ครั้ง ควรเลือก QoS ระดับใด?',
+                options: [
+                    'QoS 0 (At most once)',
+                    'QoS 1 (At least once)',
+                    'QoS -1',
+                    'ไม่ต้องกำหนด QoS'
+                ],
+                answer: 1,
+                explanation: 'QoS 1 มีการส่งสัญญาณยืนยัน (PUBACK) กลับมา ทำให้มั่นใจว่าคำสั่งสำคัญอย่างการเปิด-ปิดพัดลมจะถึงปลายทางอย่างน้อย 1 ครั้ง'
+            },
+            {
+                q: '4. เหตุใดในโค้ด Node A จึงควรใช้ millis() แทน delay(3000) ในการตั้งเวลาส่งข้อมูล MQTT?',
+                options: [
+                    'เพราะ millis() ช่วยให้ client.loop() ทำงานต่อเนื่องได้ตลอดเวลา ไม่บล็อกการเชื่อมต่อ Broker',
+                    'เพราะ ESP32 ไม่มีคำสั่ง delay()',
+                    'เพราะ millis() ทำให้เซ็นเซอร์ DHT22 อ่านค่าได้แม่นยำขึ้น 2 เท่า',
+                    'เพราะ delay() ใช้ได้เฉพาะกับหลอดไฟ LED เท่านั้น'
+                ],
+                answer: 0,
+                explanation: 'การใช้ delay() นานๆ จะหยุดการทำงานของ client.loop() ซึ่งอาจทำให้การเชื่อมต่อกับ MQTT Broker หลุด (Keep-Alive Timeout)'
+            }
+        ];
+
+        let quizState = {};
+
+        function renderQuiz() {
+            const container = document.getElementById('quiz-container');
+            container.innerHTML = '';
+
+            quizData.forEach((item, qIdx) => {
+                const answered = quizState[qIdx] !== undefined;
+                const chosen = quizState[qIdx];
+                const isCorrect = chosen === item.answer;
+
+                const optsHtml = item.options.map((opt, optIdx) => {
+                    let cls = 'bg-white border-gray-200 hover:border-maroon hover:bg-maroon-soft/40 text-gray-800';
+                    let tag = '';
+                    if (answered) {
+                        if (optIdx === item.answer) {
+                            cls = 'bg-emerald-50 border-emerald-500 text-emerald-900 font-semibold';
+                            tag = '<span class="ml-auto text-emerald-600 font-bold">✓ ถูกต้อง</span>';
+                        } else if (optIdx === chosen && !isCorrect) {
+                            cls = 'bg-red-50 border-red-400 text-red-900';
+                            tag = '<span class="ml-auto text-red-600 font-bold">✗ ผิด</span>';
+                        } else {
+                            cls = 'bg-gray-50 border-gray-200 text-gray-400';
+                        }
+                    }
+                    return `
+                        <button onclick="selectQuiz(${qIdx}, ${optIdx})" ${answered ? 'disabled' : ''}
+                            class="w-full text-left px-4 py-3 rounded-xl border transition flex items-center gap-3 text-sm sm:text-base ${cls}">
+                            <span class="w-6 h-6 rounded-full border border-current flex items-center justify-center text-xs font-heading shrink-0">${String.fromCharCode(65 + optIdx)}</span>
+                            <span>${opt}</span>
+                            ${tag}
+                        </button>
+                    `;
+                }).join('');
+
+                const card = document.createElement('div');
+                card.className = 'p-5 rounded-xl border border-gray-200 bg-surface';
+                card.innerHTML = `
+                    <h4 class="font-heading font-bold text-gray-900 mb-3 text-base">${item.q}</h4>
+                    <div class="space-y-2">${optsHtml}</div>
+                    ${answered ? `<div class="mt-3 p-3.5 rounded-xl text-sm ${isCorrect ? 'bg-emerald-50 border border-emerald-200 text-emerald-900' : 'bg-amber-50 border border-amber-200 text-amber-950'}"><strong>คำอธิบาย:</strong> ${item.explanation}</div>` : ''}
+                `;
+                container.appendChild(card);
+            });
+
+            let score = 0;
+            quizData.forEach((item, i) => { if (quizState[i] === item.answer) score++; });
+            document.getElementById('quiz-score-badge').textContent = `คะแนน: ${score} / ${quizData.length}`;
+        }
+
+        function selectQuiz(qIdx, optIdx) {
+            if (quizState[qIdx] !== undefined) return;
+            quizState[qIdx] = optIdx;
+            renderQuiz();
+        }
+
+        function resetQuiz() {
+            quizState = {};
+            renderQuiz();
+            showToast('รีเซ็ตแบบทดสอบเรียบร้อยแล้ว');
+        }
+
+        // 7. CHECKLIST WITH localStorage (TAB 5)
+        const STORAGE_KEY = 'iot_w11_m2m_checklist';
+        const checklistItems = [
+            { id: 'm1', text: '1. สร้างโปรเจกต์ Wokwi แท็บที่ 1 (Node A) และต่อวงจร ESP32 + DHT22 (GPIO 15)' },
+            { id: 'm2', text: '2. ติดตั้งไลบรารี PubSubClient และ DHT sensor library for ESPx ใน Node A ครบถ้วน' },
+            { id: 'm3', text: '3. ตั้งชื่อ Topic เฉพาะของตนเอง (kbtc/iot/studentXX/m2m/...) ในโค้ด Node A' },
+            { id: 'm4', text: '4. ทดสอบรัน Node A แล้วเห็นค่าอุณหภูมิและคำสั่ง M2M ขึ้นบน Serial Monitor' },
+            { id: 'm5', text: '5. สร้างโปรเจกต์ Wokwi แท็บที่ 2 (Node B) และต่อ LED เขียว (GPIO 2) + แดง (GPIO 4) ผ่าน 220Ω' },
+            { id: 'm6', text: '6. ติดตั้งไลบรารี PubSubClient และวางโค้ด Subscriber ที่มี Topic ตรงกับ Node A' },
+            { id: 'm7', text: '7. รัน Wokwi ทั้ง 2 แท็บพร้อมกัน และยืนยันว่าทั้งสองบอร์ดเชื่อม HiveMQ Broker สำเร็จ' },
+            { id: 'm8', text: '8. ทดสอบเลื่อนอุณหภูมิ DHT22 บน Node A ให้ ≥ 32°C แล้ว LED บน Node B ติดอัตโนมัติ' },
+            { id: 'm9', text: '9. ทดสอบลดอุณหภูมิบน Node A ให้ < 32°C แล้ว LED บน Node B ดับอัตโนมัติ' },
+            { id: 'm10', text: '10. บันทึกภาพหน้าจอคู่ (Node A + Node B) และพร้อมตอบคำถามเรื่อง Wildcards / QoS ส่งอาจารย์' }
+        ];
+
+        let checkedState = {};
+
+        function loadChecklist() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) checkedState = JSON.parse(saved);
+            } catch (e) { checkedState = {}; }
+        }
+
+        function saveChecklist() {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(checkedState)); } catch (e) {}
+        }
+
+        function renderChecklist() {
+            const container = document.getElementById('checklist-container');
+            container.innerHTML = '';
+
+            checklistItems.forEach(item => {
+                const checked = !!checkedState[item.id];
+                const label = document.createElement('label');
+                label.className = 'custom-check flex items-start gap-3 cursor-pointer p-3.5 rounded-xl bg-surface border border-gray-200 hover:border-maroon/40 hover:bg-white transition';
+                label.innerHTML = `
+                    <input type="checkbox" class="sr-only" ${checked ? 'checked' : ''} onchange="toggleCheck('${item.id}', this.checked)">
+                    <div class="check-box w-5 h-5 mt-0.5 rounded-md border-2 border-gray-400 bg-white flex items-center justify-center shrink-0 transition">
+                        <svg class="w-3.5 h-3.5 text-gold-light hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                    </div>
+                    <span class="check-label text-sm sm:text-base text-gray-700 leading-snug select-none">${item.text}</span>
+                `;
+                container.appendChild(label);
+            });
+            updateChecklistUI();
+        }
+
+        function toggleCheck(id, val) {
+            checkedState[id] = val;
+            saveChecklist();
+            updateChecklistUI();
+        }
+
+        function updateChecklistUI() {
+            const total = checklistItems.length;
+            const done = checklistItems.filter(i => checkedState[i.id]).length;
+            const pct = Math.round((done / total) * 100);
+
+            document.getElementById('checklist-label').textContent = `${done} / ${total} รายการ (${pct}%)`;
+            document.getElementById('checklist-bar').style.width = `${pct}%`;
+            document.getElementById('header-progress-bar').style.width = `${pct}%`;
+            document.getElementById('header-progress-text').textContent = `${pct}%`;
+
+            const banner = document.getElementById('checklist-banner');
+            if (done === total) banner.classList.remove('hidden');
+            else banner.classList.add('hidden');
+        }
+
+        function resetChecklist() {
+            checkedState = {};
+            saveChecklist();
+            renderChecklist();
+            showToast('รีเซ็ตเช็กลิสต์เรียบร้อยแล้ว');
+        }
+
+        // INIT ON LOAD
+        window.addEventListener('DOMContentLoaded', () => {
+            filterWildcard('plus');
+            updateLabCode();
+            renderQuiz();
+            loadChecklist();
+            renderChecklist();
+        });
+    </script>
+</body>
+</html>
